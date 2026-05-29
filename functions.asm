@@ -1,5 +1,5 @@
 section .data
-    с0_5  dq 0.5
+    half  dq 0.5
     c2_5  dq 2.5
     c9_5  dq 9.5
     c3    dq 3.0
@@ -16,7 +16,7 @@ func1:
     mov ebp, esp
 
     ; stack: 0.5
-    fld qword [c0_5]
+    fld qword [half]
 
     ; stack: x, 0.5
     fld qword [ebp + 8]
