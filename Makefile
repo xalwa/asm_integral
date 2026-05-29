@@ -14,9 +14,24 @@ CC += -m32 -no-pie -fno-pie
 
 LDLIBS = -lm
 
-.PHONY: all
+NASM = nasm
+ASMFLAGS = -f elf32
 
-all: integral
+TARGET = integral
+OBJS = integral.o functions.o
 
-integral: integral.c
-	$(CC) $(CFLAGS) -o $@ $< $(LDLIBS)
+.PHONY: all clean
+
+all: $(TARGET)
+
+$(TARGET): $(OBJS)
+	$(CC) $(CFLAGS) -o $@ $(OBJS) $(LDLIBS)
+
+integral.o: integral.c
+	$(CC) $(CFLAGS) -c -o $@ $<
+
+functions.o: functions.asm
+	$(NASM) $(ASMFLAGS) -o $@ $<
+	
+clean:
+	rm -f $(TARGET) $(OBJS)
