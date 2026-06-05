@@ -114,6 +114,27 @@ double sub_func12(double x)
    return func1(x) - func2(x);
 }
 
+static double test_func_x(double x)
+{
+   return x;
+}
+
+static double test_func_two(double x)
+{
+   (void)x;
+   return 2.0;
+}
+
+static double test_func_square(double x)
+{
+   return x * x;
+}
+
+static double test_func_neg_x(double x)
+{
+   return -x;
+}
+
 static afunc *get_function_by_number(int number)
 {
    switch (number)
@@ -124,6 +145,14 @@ static afunc *get_function_by_number(int number)
          return func2;
       case 3:
          return func3;
+      case 4:
+         return test_func_x;
+      case 5:
+         return test_func_two;
+      case 6:
+         return test_func_square;
+      case 7:
+         return test_func_neg_x;
       default:
          return NULL;
    }
@@ -174,7 +203,7 @@ static void run_test_root(const char *arg)
 
    if (f == NULL || g == NULL)
    {
-      fprintf(stderr, "Invalid function number. Use 1, 2 or 3.\n");
+      fprintf(stderr, "Invalid function number. Use 1, 2, 3, 4, 5, 6 or 7.\n");
       exit(1);
    }
 
@@ -205,7 +234,7 @@ static void run_test_integral(const char *arg)
 
    if (f == NULL)
    {
-      fprintf(stderr, "Invalid function number. Use 1, 2 or 3.\n");
+      fprintf(stderr, "Invalid function number. Use 1, 2, 3, 4, 5, 6 or 7.\n");
       exit(1);
    }
 

@@ -34,12 +34,12 @@ functions.o: functions.asm
 	$(NASM) $(ASMFLAGS) -o $@ $<
 
 test: $(TARGET)
-	./$(TARGET) --test-root 1:2:5.0:6.0:0.000001:5.0983866770
-	./$(TARGET) --test-root 1:3:1.0:2.0:0.000001:1.3770145580
-	./$(TARGET) --test-root 2:3:4.0:5.0:0.000001:4.2685438565
-	./$(TARGET) --test-integral 1:1.0:2.0:0.000001:3.6081976622
-	./$(TARGET) --test-integral 2:4.0:5.0:0.000001:1.7500000000
-	./$(TARGET) --test-integral 3:1.0:2.0:0.000001:3.4657359028
+	./$(TARGET) --test-root 4:5:1.0:3.0:0.000001:2.0000000000
+	./$(TARGET) --test-root 6:5:1.0:2.0:0.000001:1.4142135624
+	./$(TARGET) --test-root 4:7:-1.0:1.0:0.000001:0.0000000000
+	./$(TARGET) --test-integral 4:0.0:2.0:0.000001:2.0000000000
+	./$(TARGET) --test-integral 5:1.0:4.0:0.000001:6.0000000000
+	./$(TARGET) --test-integral 6:0.0:3.0:0.000001:9.0000000000
 
 clean:
 	rm -f $(TARGET) $(OBJS)
