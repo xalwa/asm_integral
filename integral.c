@@ -7,10 +7,10 @@ extern double func1(double x);
 extern double func2(double x);
 extern double func3(double x);
 
-static double eps1 = 0.000001;
-static double eps2 = 0.000001;
+double eps1 = 0.000001;
+double eps2 = 0.000001;
 
-static unsigned root_iterations = 0; 
+unsigned root_iterations = 0; 
 
 typedef double afunc(double);
 
@@ -114,17 +114,194 @@ double sub_func12(double x)
    return func1(x) - func2(x);
 }
 
-int main(int argc, char* argv[]) {
-   double x12 = root(func1, func2, 5, 6, eps1);
-   double x13 = root(func1, func3, 1, 2, eps1);
-   double x23 = root(func2, func3, 4, 5, eps1);
+static afunc *get_function_by_number(int number)
+{
+   switch (number)
+   {
+      case 1:
+         return func1;
+      case 2:
+         return func2;
+      case 3:
+         return func3;
+      default:
+         return NULL;
+   }
+}
 
-   printf("%lf %lf %lf\n", x12, x13, x23);
-   
-   double area = integral(sub_func13, x13, x23, eps2) +
-                 integral(sub_func12, x23, x12, eps2);
-   
-   printf("%lf\n", area);
+static void print_help(void)
+{
+   printf("Usage: ./integral [OPTIONS]\n");
+   printf("\n");
+   printf("Options:\n");
+   printf("  -h, --help                         Show help\n");
+   printf("  -r, --root                         Print intersection roots\n");
+   printf("  -i, --iterations                   Print root iteration counts\n");
+   printf("  -R, --test-root F1:F2:A:B:E:R      Test root function\n");
+   printf("  -I, --test-integral F:A:B:E:R      Test integral function\n");
+}
+
+static double relative_error(double result, double expected)
+{
+   double abs_error = fabs(result - expected), denom = fabs(expected);
+
+   if (denom < 1e-12)
+   {
+      return abs_error;
+   }
+
+   return abs_error / denom;
+}
+
+static void run_test_root(const char *arg)
+{
+   int f_num, g_num, count;
+   double a, b, eps, expected;
+   afunc *f, *g;
+   double result, abs_error, rel_error;
+
+   count = sscanf(arg, "%d:%d:%lf:%lf:%lf:%lf",
+                  &f_num, &g_num, &a, &b, &eps, &expected);
+
+   if (count != 6)
+   {
+      fprintf(stderr, "Invalid --test-root format. Expected F1:F2:A:B:E:R\n");
+      exit(1);
+   }
+
+   f = get_function_by_number(f_num);
+   g = get_function_by_number(g_num);
+
+   if (f == NULL || g == NULL)
+   {
+      fprintf(stderr, "Invalid function number. Use 1, 2 or 3.\n");
+      exit(1);
+   }
+
+   result = root(f, g, a, b, eps);
+   abs_error = fabs(result - expected);
+   rel_error = relative_error(result, expected);
+
+   printf("%.10f %.10f %.10f\n", result, abs_error, rel_error);
+}
+
+static void run_test_integral(const char *arg)
+{
+   int f_num, count;
+   double a, b, eps, expected;
+   afunc *f;
+   double result, abs_error, rel_error;
+
+   count = sscanf(arg, "%d:%lf:%lf:%lf:%lf",
+                  &f_num, &a, &b, &eps, &expected);
+
+   if (count != 5)
+   {
+      fprintf(stderr, "Invalid --test-integral format. Expected F:A:B:E:R\n");
+      exit(1);
+   }
+
+   f = get_function_by_number(f_num);
+
+   if (f == NULL)
+   {
+      fprintf(stderr, "Invalid function number. Use 1, 2 or 3.\n");
+      exit(1);
+   }
+
+   result = integral(f, a, b, eps);
+   abs_error = fabs(result - expected);
+   rel_error = relative_error(result, expected);
+
+   printf("%.10f %.10f %.10f\n", result, abs_error, rel_error);
+}
+
+int main(int argc, char* argv[]) {
+   int show_roots = 0;
+   int show_iterations = 0;
+   int opt;
+
+   double x12;
+   double x13;
+   double x23;
+
+   unsigned it12;
+   unsigned it13;
+   unsigned it23;
+
+   struct option long_options[] = {
+      {"help",          no_argument,       NULL, 'h'},
+      {"root",          no_argument,       NULL, 'r'},
+      {"iterations",    no_argument,       NULL, 'i'},
+      {"test-root",     required_argument, NULL, 'R'},
+      {"test-integral", required_argument, NULL, 'I'},
+      {NULL,            0,                 NULL,  0 }
+   };
+
+   while ((opt = getopt_long(argc, argv, "hriR:I:", long_options, NULL)) != -1)
+   {
+      switch (opt)
+      {
+         case 'h':
+            print_help();
+            return 0;
+
+         case 'r':
+            show_roots = 1;
+            break;
+
+         case 'i':
+            show_iterations = 1;
+            break;
+
+         case 'R':
+            run_test_root(optarg);
+            return 0;
+
+         case 'I':
+            run_test_integral(optarg);
+            return 0;
+
+         default:
+            fprintf(stderr, "Unknown option. Use --help.\n");
+            return 1;
+      }
+   }
+
+   if (optind < argc)
+   {
+      fprintf(stderr, "Unexpected argument: %s\n", argv[optind]);
+      return 1;
+   }
+
+   x12 = root(func1, func2, 5.0, 6.0, eps1);
+   it12 = root_iterations;
+
+   x13 = root(func1, func3, 1.0, 2.0, eps1);
+   it13 = root_iterations;
+
+   x23 = root(func2, func3, 4.0, 5.0, eps1);
+   it23 = root_iterations;
+
+   if (show_roots)
+   {
+      printf("%.10f %.10f %.10f\n", x12, x13, x23);
+   }
+
+   if (show_iterations)
+   {
+      printf("%u %u %u\n", it12, it13, it23);
+   }
+
+   if (!show_roots && !show_iterations)
+   {
+      double area;
+
+      area = integral(sub_func13, x13, x23, eps2) +
+             integral(sub_func12, x23, x12, eps2);
+
+      printf("%.10f\n", area);
+   }
 
    return 0;
 }
