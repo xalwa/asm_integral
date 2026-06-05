@@ -7,9 +7,12 @@ extern double func1(double x);
 extern double func2(double x);
 extern double func3(double x);
 
+// Precision for finding roots
 double eps1 = 0.000001;
+// Precision for calculating integrals
 double eps2 = 0.000001;
 
+// Number of iterations in the last root call
 unsigned root_iterations = 0; 
 
 typedef double afunc(double);
@@ -119,6 +122,7 @@ static double test_func_x(double x)
    return x;
 }
 
+// Test functions for root and integral checks
 static double test_func_two(double x)
 {
    (void)x;
@@ -135,6 +139,7 @@ static double test_func_neg_x(double x)
    return -x;
 }
 
+// Getting a function pointer by number
 static afunc *get_function_by_number(int number)
 {
    switch (number)
@@ -182,6 +187,7 @@ static double relative_error(double result, double expected)
    return abs_error / denom;
 }
 
+// Testing root with arguments F1:F2:A:B:E:R
 static void run_test_root(const char *arg)
 {
    int f_num, g_num, count;
@@ -214,6 +220,7 @@ static void run_test_root(const char *arg)
    printf("%.10f %.10f %.10f\n", result, abs_error, rel_error);
 }
 
+// Testing integral with arguments F:A:B:E:R
 static void run_test_integral(const char *arg)
 {
    int f_num, count;
@@ -312,11 +319,13 @@ int main(int argc, char* argv[]) {
    x23 = root(func2, func3, 4.0, 5.0, eps1);
    it23 = root_iterations;
 
+   // Printing intersection points if requested
    if (show_roots)
    {
       printf("%.10f %.10f %.10f\n", x12, x13, x23);
    }
 
+   // Printing iteration counts if requested
    if (show_iterations)
    {
       printf("%u %u %u\n", it12, it13, it23);
@@ -326,6 +335,7 @@ int main(int argc, char* argv[]) {
    {
       double area;
 
+      // Calculating the area as a sum of two integrals
       area = integral(sub_func13, x13, x23, eps2) +
              integral(sub_func12, x23, x12, eps2);
 
