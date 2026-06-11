@@ -18,7 +18,16 @@ unsigned root_iterations = 0;
 typedef double afunc(double);
 
 double root(afunc *f, afunc *g, double a, double b, double eps); 
+#if !defined(ROOT_BISECTION) && !defined(ROOT_CHORD)
+#define ROOT_BISECTION
+#endif
+
+#if defined(ROOT_BISECTION) && defined(ROOT_CHORD)
+#error "Choose only one root method"
+#endif
+
 // Finding the intersection of functions using the bisection method
+#ifdef ROOT_BISECTION
 double root(afunc *f, afunc *g, double a, double b, double eps) 
 {
    root_iterations = 0;
@@ -63,6 +72,57 @@ double root(afunc *f, afunc *g, double a, double b, double eps)
    }
    return a;
 }
+#endif
+
+// Finding the intersection of functions using the chord method
+#ifdef ROOT_CHORD
+double root(afunc *f, afunc *g, double a, double b, double eps)
+{
+   double l_val;
+   double r_val;
+   double prev;
+   double cur;
+
+   root_iterations = 0;
+   l_val = f(a) - g(a);
+   r_val = f(b) - g(b);
+
+   if (l_val * r_val > 0)
+   {
+      printf("Sign of functions is same!\n");
+      return 0;
+   }
+
+   cur = a;
+   while (fabs(cur - prev) > eps)
+   {
+      double cur_val;
+
+      prev = cur;
+      cur = (a * r_val - b * l_val) / (r_val - l_val);
+      cur_val = f(cur) - g(cur);
+      root_iterations++;
+
+      if (fabs(cur_val) < eps)
+      {
+         return cur;
+      }
+
+      if (l_val * cur_val < 0)
+      {
+         b = cur;
+         r_val = cur_val;
+      }
+      else
+      {
+         a = cur;
+         l_val = cur_val;
+      }
+   } 
+
+   return cur;
+}
+#endif
 
 double integral(afunc *f, double a, double b, double eps);
 // Calculation of the integral
