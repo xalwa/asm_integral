@@ -11,6 +11,8 @@ CFLAGS += -Wall -Werror -Wformat-security -Wignored-qualifiers -Winit-self \
 CFLAGS += -fsanitize=undefined -fsanitize-undefined-trap-on-error
 
 CC += -m32 -no-pie -fno-pie
+HOSTCC ?= cc
+HOSTCFLAGS ?= -O2 -g -std=gnu99 -Wall -Werror
 
 LDLIBS = -lm
 
@@ -19,10 +21,17 @@ ASMFLAGS = -f elf32
 
 TARGET = integral
 OBJS = integral.o functions.o
+ALL_TARGETS = $(TARGET) integral_bisection integral_chord
 
-.PHONY: all clean test
+ifneq ($(SPEC_FILE),)
+ALL_TARGETS += integral_generated
+endif
 
-all: $(TARGET) integral_bisection integral_chord
+.PHONY: all clean test generated
+
+all: $(ALL_TARGETS)
+
+generated: integral_generated
 
 $(TARGET): $(OBJS)
 	$(CC) $(CFLAGS) -o $@ $(OBJS) $(LDLIBS)
@@ -33,6 +42,9 @@ integral_bisection: integral_bisection.o functions.o
 integral_chord: integral_chord.o functions.o
 	$(CC) $(CFLAGS) -o $@ integral_chord.o functions.o $(LDLIBS)
 
+integral_generated: integral_generated.o generated_functions.o
+	$(CC) $(CFLAGS) -o $@ integral_generated.o generated_functions.o $(LDLIBS)
+
 integral.o: integral.c
 	$(CC) $(CFLAGS) -DROOT_BISECTION -c -o $@ $<
 
@@ -42,8 +54,21 @@ integral_bisection.o: integral.c
 integral_chord.o: integral.c
 	$(CC) $(CFLAGS) -DROOT_CHORD -c -o $@ $<
 
+integral_generated.o: integral.c
+	$(CC) $(CFLAGS) -DROOT_BISECTION -DGENERATED_FUNCTIONS -c -o $@ $<
+
 functions.o: functions.asm
 	$(NASM) $(ASMFLAGS) -o $@ $<
+
+generated_functions.o: generated_functions.asm
+	$(NASM) $(ASMFLAGS) -o $@ $<
+
+generated_functions.asm: generator $(SPEC_FILE)
+	test -n "$(SPEC_FILE)"
+	./generator "$(SPEC_FILE)" $@
+
+generator: generator.c
+	$(HOSTCC) $(HOSTCFLAGS) -o $@ $<
 
 test: integral_bisection integral_chord
 	./integral_bisection --test-root 4:5:1.0:3.0:0.000001:2.0000000000
@@ -57,5 +82,7 @@ test: integral_bisection integral_chord
 	./integral_bisection --test-integral 6:0.0:3.0:0.000001:9.0000000000
 
 clean:
-	rm -f $(TARGET) integral_bisection integral_chord \
-		$(OBJS) integral_bisection.o integral_chord.o
+	rm -f $(TARGET) integral_bisection integral_chord integral_generated \
+		$(OBJS) integral_bisection.o integral_chord.o \
+		integral_generated.o generated_functions.o generated_functions.asm \
+		generator

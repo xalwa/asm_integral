@@ -7,6 +7,11 @@ extern double func1(double x);
 extern double func2(double x);
 extern double func3(double x);
 
+#ifdef GENERATED_FUNCTIONS
+extern double spec_left;
+extern double spec_right;
+#endif
+
 // Precision for finding roots
 double eps1 = 0.000001;
 // Precision for calculating integrals
@@ -94,6 +99,7 @@ double root(afunc *f, afunc *g, double a, double b, double eps)
    }
 
    cur = a;
+   prev = cur + 2.0 * eps;
    while (fabs(cur - prev) > eps)
    {
       double cur_val;
@@ -118,7 +124,7 @@ double root(afunc *f, afunc *g, double a, double b, double eps)
          a = cur;
          l_val = cur_val;
       }
-   } 
+   }
 
    return cur;
 }
@@ -176,6 +182,133 @@ double sub_func12(double x)
 {
    return func1(x) - func2(x);
 }
+
+#ifdef GENERATED_FUNCTIONS
+static afunc *diff_func1;
+static afunc *diff_func2;
+
+static double abs_pair_diff(double x)
+{
+   return fabs(diff_func1(x) - diff_func2(x));
+}
+
+static int find_pair_root(afunc *f, afunc *g, double left, double right,
+                          double *result, unsigned *iterations)
+{
+   int i;
+   int parts = 10000;
+   double step = (right - left) / parts;
+   double prev_x = left;
+   double prev_val = f(prev_x) - g(prev_x);
+
+   for (i = 1; i <= parts; i++)
+   {
+      double cur_x = left + i * step;
+      double cur_val = f(cur_x) - g(cur_x);
+
+      if (fabs(prev_val) < eps1)
+      {
+         *result = prev_x;
+         *iterations = 0;
+         return 1;
+      }
+
+      if (prev_val * cur_val <= 0)
+      {
+         *result = root(f, g, prev_x, cur_x, eps1);
+         *iterations = root_iterations;
+         return 1;
+      }
+
+      prev_x = cur_x;
+      prev_val = cur_val;
+   }
+
+   return 0;
+}
+
+static void sort_generated_roots(double *roots, afunc **left_funcs,
+                                 afunc **right_funcs)
+{
+   int i;
+   int j;
+   double tmp;
+
+   for (i = 0; i < 2; i++)
+   {
+      for (j = i + 1; j < 3; j++)
+      {
+         if (roots[i] > roots[j])
+         {
+            afunc *tmp_func;
+
+            tmp = roots[i];
+            roots[i] = roots[j];
+            roots[j] = tmp;
+
+            tmp_func = left_funcs[i];
+            left_funcs[i] = left_funcs[j];
+            left_funcs[j] = tmp_func;
+
+            tmp_func = right_funcs[i];
+            right_funcs[i] = right_funcs[j];
+            right_funcs[j] = tmp_func;
+         }
+      }
+   }
+}
+
+static int calculate_generated(double *x12, double *x13, double *x23,
+                               unsigned *it12, unsigned *it13,
+                               unsigned *it23, double *area)
+{
+   double left = spec_left;
+   double right = spec_right;
+   double roots[3];
+   afunc *left_funcs[3];
+   afunc *right_funcs[3];
+
+   if (!find_pair_root(func1, func2, left, right, x12, it12))
+   {
+      fprintf(stderr, "Cannot find intersection of functions 1 and 2.\n");
+      return 0;
+   }
+   if (!find_pair_root(func1, func3, left, right, x13, it13))
+   {
+      fprintf(stderr, "Cannot find intersection of functions 1 and 3.\n");
+      return 0;
+   }
+   if (!find_pair_root(func2, func3, left, right, x23, it23))
+   {
+      fprintf(stderr, "Cannot find intersection of functions 2 and 3.\n");
+      return 0;
+   }
+
+   roots[0] = *x12;
+   left_funcs[0] = func1;
+   right_funcs[0] = func2;
+
+   roots[1] = *x13;
+   left_funcs[1] = func1;
+   right_funcs[1] = func3;
+
+   roots[2] = *x23;
+   left_funcs[2] = func2;
+   right_funcs[2] = func3;
+
+   sort_generated_roots(roots, left_funcs, right_funcs);
+
+   diff_func1 = left_funcs[0];
+   diff_func2 = right_funcs[0];
+   *area = integral(abs_pair_diff, roots[0], roots[1], eps2);
+
+   diff_func1 = left_funcs[2];
+   diff_func2 = right_funcs[2];
+   *area += integral(abs_pair_diff, roots[1], roots[2], eps2);
+
+   return 1;
+}
+#endif
 
 static double test_func_x(double x)
 {
@@ -324,6 +457,7 @@ int main(int argc, char* argv[]) {
    unsigned it12;
    unsigned it13;
    unsigned it23;
+   double area;
 
    struct option long_options[] = {
       {"help",          no_argument,       NULL, 'h'},
@@ -370,6 +504,12 @@ int main(int argc, char* argv[]) {
       return 1;
    }
 
+#ifdef GENERATED_FUNCTIONS
+   if (!calculate_generated(&x12, &x13, &x23, &it12, &it13, &it23, &area))
+   {
+      return 1;
+   }
+#else
    x12 = root(func1, func2, 5.0, 6.0, eps1);
    it12 = root_iterations;
 
@@ -378,6 +518,10 @@ int main(int argc, char* argv[]) {
 
    x23 = root(func2, func3, 4.0, 5.0, eps1);
    it23 = root_iterations;
+
+   area = integral(sub_func13, x13, x23, eps2) +
+          integral(sub_func12, x23, x12, eps2);
+#endif
 
    // Printing intersection points if requested
    if (show_roots)
@@ -393,12 +537,6 @@ int main(int argc, char* argv[]) {
 
    if (!show_roots && !show_iterations)
    {
-      double area;
-
-      // Calculating the area as a sum of two integrals
-      area = integral(sub_func13, x13, x23, eps2) +
-             integral(sub_func12, x23, x12, eps2);
-
       printf("%.10f\n", area);
    }
 

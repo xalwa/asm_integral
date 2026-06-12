@@ -1,2 +1,7 @@
 integral
+integral_bisection
+integral_chord
+integral_generated
+generator
+generated_functions.asm
 *.o
