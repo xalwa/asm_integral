@@ -4,12 +4,35 @@
 #include <errno.h>
 
 #define MAX_LINE 1024
-#define MAX_CONSTS 512
+#define MAX_CONSTS 2048
 #define MAX_TOKEN 64
+#define MAX_STACK 1024
+
+enum node_type
+{
+   NODE_CONST,
+   NODE_X,
+   NODE_BINARY,
+   NODE_UNARY
+};
+
+struct node
+{
+   enum node_type type;
+   char op[MAX_TOKEN];
+   char value[MAX_TOKEN];
+   int const_index;
+   struct node *left;
+   struct node *right;
+};
 
 static char constants[MAX_CONSTS][MAX_TOKEN];
 static int const_count = 0;
-static int emit_const_index = 0;
+
+static void copy_string(char *dest, const char *src, int size)
+{
+   snprintf(dest, size, "%s", src);
+}
 
 static int is_number(const char *token)
 {
@@ -33,62 +56,265 @@ static int is_unary_op(const char *token)
           strcmp(token, "tan") == 0 || strcmp(token, "ctg") == 0;
 }
 
-static void add_const(const char *value)
+static struct node *new_node(enum node_type type)
 {
-   if (const_count >= MAX_CONSTS)
+   struct node *node = calloc(1, sizeof(*node));
+
+   if (node == NULL)
    {
-      fprintf(stderr, "Too many constants.\n");
+      fprintf(stderr, "Out of memory.\n");
       exit(1);
    }
 
-   snprintf(constants[const_count], MAX_TOKEN, "%s", value);
-   const_count++;
+   node->type = type;
+   node->const_index = -1;
+   return node;
 }
 
-static int is_const_token(const char *token)
+static struct node *new_const_value(const char *value)
 {
-   return strcmp(token, "e") == 0 || strcmp(token, "pi") == 0 ||
-          is_number(token);
+   struct node *node = new_node(NODE_CONST);
+
+   copy_string(node->value, value, MAX_TOKEN);
+   return node;
 }
 
-static void collect_constants(char *line)
+static struct node *new_const_token(const char *token)
 {
+   char value[MAX_TOKEN];
+   double number;
+
+   if (strcmp(token, "e") == 0)
+   {
+      return new_const_value("2.71828182845904509e+00");
+   }
+   if (strcmp(token, "pi") == 0)
+   {
+      return new_const_value("3.14159265358979312e+00");
+   }
+
+   number = strtod(token, NULL);
+   snprintf(value, sizeof(value), "%.17e", number);
+   return new_const_value(value);
+}
+
+static struct node *new_x(void)
+{
+   return new_node(NODE_X);
+}
+
+static struct node *new_binary(const char *op, struct node *left,
+                               struct node *right)
+{
+   struct node *node = new_node(NODE_BINARY);
+
+   copy_string(node->op, op, MAX_TOKEN);
+   node->left = left;
+   node->right = right;
+   return node;
+}
+
+static struct node *new_unary(const char *op, struct node *arg)
+{
+   struct node *node = new_node(NODE_UNARY);
+
+   copy_string(node->op, op, MAX_TOKEN);
+   node->left = arg;
+   return node;
+}
+
+static struct node *copy_tree(struct node *tree)
+{
+   struct node *copy = new_node(tree->type);
+
+   copy_string(copy->op, tree->op, MAX_TOKEN);
+   copy_string(copy->value, tree->value, MAX_TOKEN);
+   copy->const_index = tree->const_index;
+
+   if (tree->left != NULL)
+   {
+      copy->left = copy_tree(tree->left);
+   }
+   if (tree->right != NULL)
+   {
+      copy->right = copy_tree(tree->right);
+   }
+
+   return copy;
+}
+
+static struct node *parse_function(char *line)
+{
+   struct node *stack[MAX_STACK];
+   int size = 0;
    char *token = strtok(line, " \t\r\n");
 
    while (token != NULL)
    {
-      if (strcmp(token, "e") == 0)
+      if (strcmp(token, "x") == 0)
       {
-         add_const("2.71828182845904509e+00");
+         stack[size++] = new_x();
       }
-      else if (strcmp(token, "pi") == 0)
+      else if (strcmp(token, "e") == 0 || strcmp(token, "pi") == 0 ||
+               is_number(token))
       {
-         add_const("3.14159265358979312e+00");
+         stack[size++] = new_const_token(token);
       }
-      else if (is_number(token))
+      else if (is_binary_op(token))
       {
-         char value[MAX_TOKEN];
-         double number = strtod(token, NULL);
+         struct node *right;
+         struct node *left;
 
-         snprintf(value, sizeof(value), "%.17e", number);
-         add_const(value);
+         if (size < 2)
+         {
+            fprintf(stderr, "Not enough operands for '%s'.\n", token);
+            exit(1);
+         }
+
+         right = stack[--size];
+         left = stack[--size];
+         stack[size++] = new_binary(token, left, right);
       }
+      else if (is_unary_op(token))
+      {
+         struct node *arg;
+
+         if (size < 1)
+         {
+            fprintf(stderr, "Not enough operands for '%s'.\n", token);
+            exit(1);
+         }
+
+         arg = stack[--size];
+         stack[size++] = new_unary(token, arg);
+      }
+      else
+      {
+         fprintf(stderr, "Unknown token: %s\n", token);
+         exit(1);
+      }
+
+      if (size >= MAX_STACK)
+      {
+         fprintf(stderr, "Expression stack is too large.\n");
+         exit(1);
+      }
+
       token = strtok(NULL, " \t\r\n");
    }
+
+   if (size != 1)
+   {
+      fprintf(stderr, "Invalid expression.\n");
+      exit(1);
+   }
+
+   return stack[0];
 }
 
-static void emit_binary(FILE *out, const char *token)
+static struct node *derivative(struct node *tree)
 {
-   if (strcmp(token, "+") == 0)
+   if (tree->type == NODE_CONST)
+   {
+      return new_const_value("0.00000000000000000e+00");
+   }
+   if (tree->type == NODE_X)
+   {
+      return new_const_value("1.00000000000000000e+00");
+   }
+   if (tree->type == NODE_BINARY)
+   {
+      struct node *u = tree->left;
+      struct node *v = tree->right;
+
+      if (strcmp(tree->op, "+") == 0)
+      {
+         return new_binary("+", derivative(u), derivative(v));
+      }
+      if (strcmp(tree->op, "-") == 0)
+      {
+         return new_binary("-", derivative(u), derivative(v));
+      }
+      if (strcmp(tree->op, "*") == 0)
+      {
+         return new_binary("+",
+                           new_binary("*", derivative(u), copy_tree(v)),
+                           new_binary("*", copy_tree(u), derivative(v)));
+      }
+
+      return new_binary("/",
+                        new_binary("-",
+                                   new_binary("*", derivative(u), copy_tree(v)),
+                                   new_binary("*", copy_tree(u), derivative(v))),
+                        new_binary("*", copy_tree(v), copy_tree(v)));
+   }
+
+   if (strcmp(tree->op, "sin") == 0)
+   {
+      return new_binary("*", new_unary("cos", copy_tree(tree->left)),
+                        derivative(tree->left));
+   }
+   if (strcmp(tree->op, "cos") == 0)
+   {
+      return new_binary("*",
+                        new_const_value("-1.00000000000000000e+00"),
+                        new_binary("*",
+                                   new_unary("sin", copy_tree(tree->left)),
+                                   derivative(tree->left)));
+   }
+   if (strcmp(tree->op, "tan") == 0)
+   {
+      struct node *cos_x = new_unary("cos", copy_tree(tree->left));
+
+      return new_binary("/", derivative(tree->left),
+                        new_binary("*", cos_x, copy_tree(cos_x)));
+   }
+
+   return new_binary("*",
+                     new_const_value("-1.00000000000000000e+00"),
+                     new_binary("/",
+                                derivative(tree->left),
+                                new_binary("*",
+                                           new_unary("sin", copy_tree(tree->left)),
+                                           new_unary("sin", copy_tree(tree->left)))));
+}
+
+static void collect_constants(struct node *tree)
+{
+   if (tree == NULL)
+   {
+      return;
+   }
+
+   if (tree->type == NODE_CONST)
+   {
+      if (const_count >= MAX_CONSTS)
+      {
+         fprintf(stderr, "Too many constants.\n");
+         exit(1);
+      }
+
+      tree->const_index = const_count;
+      copy_string(constants[const_count], tree->value, MAX_TOKEN);
+      const_count++;
+   }
+
+   collect_constants(tree->left);
+   collect_constants(tree->right);
+}
+
+static void emit_binary(FILE *out, const char *op)
+{
+   if (strcmp(op, "+") == 0)
    {
       fprintf(out, "    faddp\n");
    }
-   else if (strcmp(token, "-") == 0)
+   else if (strcmp(op, "-") == 0)
    {
       fprintf(out, "    fstp qword [tmp]\n");
       fprintf(out, "    fsub qword [tmp]\n");
    }
-   else if (strcmp(token, "*") == 0)
+   else if (strcmp(op, "*") == 0)
    {
       fprintf(out, "    fmulp\n");
    }
@@ -99,17 +325,17 @@ static void emit_binary(FILE *out, const char *token)
    }
 }
 
-static void emit_unary(FILE *out, const char *token)
+static void emit_unary(FILE *out, const char *op)
 {
-   if (strcmp(token, "sin") == 0)
+   if (strcmp(op, "sin") == 0)
    {
       fprintf(out, "    fsin\n");
    }
-   else if (strcmp(token, "cos") == 0)
+   else if (strcmp(op, "cos") == 0)
    {
       fprintf(out, "    fcos\n");
    }
-   else if (strcmp(token, "tan") == 0)
+   else if (strcmp(op, "tan") == 0)
    {
       fprintf(out, "    fptan\n");
       fprintf(out, "    fstp st0\n");
@@ -124,63 +350,35 @@ static void emit_unary(FILE *out, const char *token)
    }
 }
 
-static void emit_function(FILE *out, int number, char *line)
+static void emit_expression(FILE *out, struct node *tree)
 {
-   int depth = 0;
-   char *token;
+   if (tree->type == NODE_CONST)
+   {
+      fprintf(out, "    fld qword [const%d]\n", tree->const_index);
+   }
+   else if (tree->type == NODE_X)
+   {
+      fprintf(out, "    fld qword [ebp + 8]\n");
+   }
+   else if (tree->type == NODE_BINARY)
+   {
+      emit_expression(out, tree->left);
+      emit_expression(out, tree->right);
+      emit_binary(out, tree->op);
+   }
+   else
+   {
+      emit_expression(out, tree->left);
+      emit_unary(out, tree->op);
+   }
+}
 
-   fprintf(out, "\nfunc%d:\n", number);
+static void emit_function(FILE *out, const char *name, struct node *tree)
+{
+   fprintf(out, "\n%s:\n", name);
    fprintf(out, "    push ebp\n");
    fprintf(out, "    mov ebp, esp\n");
-
-   token = strtok(line, " \t\r\n");
-   while (token != NULL)
-   {
-      if (strcmp(token, "x") == 0)
-      {
-         fprintf(out, "    fld qword [ebp + 8]\n");
-         depth++;
-      }
-      else if (is_const_token(token))
-      {
-         fprintf(out, "    fld qword [const%d]\n", emit_const_index);
-         emit_const_index++;
-         depth++;
-      }
-      else if (is_binary_op(token))
-      {
-         if (depth < 2)
-         {
-            fprintf(stderr, "Not enough operands for '%s'.\n", token);
-            exit(1);
-         }
-         emit_binary(out, token);
-         depth--;
-      }
-      else if (is_unary_op(token))
-      {
-         if (depth < 1)
-         {
-            fprintf(stderr, "Not enough operands for '%s'.\n", token);
-            exit(1);
-         }
-         emit_unary(out, token);
-      }
-      else
-      {
-         fprintf(stderr, "Unknown token: %s\n", token);
-         exit(1);
-      }
-
-      token = strtok(NULL, " \t\r\n");
-   }
-
-   if (depth != 1)
-   {
-      fprintf(stderr, "Expression %d has invalid stack depth.\n", number);
-      exit(1);
-   }
-
+   emit_expression(out, tree);
    fprintf(out, "    mov esp, ebp\n");
    fprintf(out, "    pop ebp\n");
    fprintf(out, "    ret\n");
@@ -194,6 +392,8 @@ int main(int argc, char *argv[])
    double right;
    char line[MAX_LINE];
    char funcs[3][MAX_LINE];
+   struct node *trees[3];
+   struct node *derivatives[3];
    int i;
 
    if (argc != 3)
@@ -231,11 +431,10 @@ int main(int argc, char *argv[])
 
    for (i = 0; i < 3; i++)
    {
-      char copy[MAX_LINE];
-
-      strncpy(copy, funcs[i], sizeof(copy));
-      copy[sizeof(copy) - 1] = '\0';
-      collect_constants(copy);
+      trees[i] = parse_function(funcs[i]);
+      derivatives[i] = derivative(trees[i]);
+      collect_constants(trees[i]);
+      collect_constants(derivatives[i]);
    }
 
    out = fopen(argv[2], "w");
@@ -258,12 +457,14 @@ int main(int argc, char *argv[])
 
    fprintf(out, "\nsection .text\n");
    fprintf(out, "global func1, func2, func3\n");
+   fprintf(out, "global dfunc1, dfunc2, dfunc3\n");
 
-   emit_const_index = 0;
-   for (i = 0; i < 3; i++)
-   {
-      emit_function(out, i + 1, funcs[i]);
-   }
+   emit_function(out, "func1", trees[0]);
+   emit_function(out, "func2", trees[1]);
+   emit_function(out, "func3", trees[2]);
+   emit_function(out, "dfunc1", derivatives[0]);
+   emit_function(out, "dfunc2", derivatives[1]);
+   emit_function(out, "dfunc3", derivatives[2]);
 
    fclose(out);
    return 0;

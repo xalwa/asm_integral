@@ -10,6 +10,9 @@ extern double func3(double x);
 #ifdef GENERATED_FUNCTIONS
 extern double spec_left;
 extern double spec_right;
+extern double dfunc1(double x);
+extern double dfunc2(double x);
+extern double dfunc3(double x);
 #endif
 
 // Precision for finding roots
@@ -192,8 +195,42 @@ static double abs_pair_diff(double x)
    return fabs(diff_func1(x) - diff_func2(x));
 }
 
-static int find_pair_root(afunc *f, afunc *g, double left, double right,
-                          double *result, unsigned *iterations)
+// Finding the intersection using Newton method and generated derivatives
+static double root_newton(afunc *f, afunc *g, afunc *df, afunc *dg,
+                          double a, double b, double eps)
+{
+   double prev;
+   double cur = (a + b) / 2.0;
+
+   root_iterations = 0;
+   prev = cur + 2.0 * eps;
+
+   while (fabs(cur - prev) > eps)
+   {
+      double value = f(cur) - g(cur);
+      double deriv = df(cur) - dg(cur);
+
+      if (fabs(deriv) < 1e-12)
+      {
+         return root(f, g, a, b, eps);
+      }
+
+      prev = cur;
+      cur = cur - value / deriv;
+      root_iterations++;
+
+      if (cur < a || cur > b)
+      {
+         return root(f, g, a, b, eps);
+      }
+   }
+
+   return cur;
+}
+
+static int find_pair_root(afunc *f, afunc *g, afunc *df, afunc *dg,
+                          double left, double right, double *result,
+                          unsigned *iterations)
 {
    int i;
    int parts = 10000;
@@ -215,7 +252,7 @@ static int find_pair_root(afunc *f, afunc *g, double left, double right,
 
       if (prev_val * cur_val <= 0)
       {
-         *result = root(f, g, prev_x, cur_x, eps1);
+         *result = root_newton(f, g, df, dg, prev_x, cur_x, eps1);
          *iterations = root_iterations;
          return 1;
       }
@@ -268,17 +305,17 @@ static int calculate_generated(double *x12, double *x13, double *x23,
    afunc *left_funcs[3];
    afunc *right_funcs[3];
 
-   if (!find_pair_root(func1, func2, left, right, x12, it12))
+   if (!find_pair_root(func1, func2, dfunc1, dfunc2, left, right, x12, it12))
    {
       fprintf(stderr, "Cannot find intersection of functions 1 and 2.\n");
       return 0;
    }
-   if (!find_pair_root(func1, func3, left, right, x13, it13))
+   if (!find_pair_root(func1, func3, dfunc1, dfunc3, left, right, x13, it13))
    {
       fprintf(stderr, "Cannot find intersection of functions 1 and 3.\n");
       return 0;
    }
-   if (!find_pair_root(func2, func3, left, right, x23, it23))
+   if (!find_pair_root(func2, func3, dfunc2, dfunc3, left, right, x23, it23))
    {
       fprintf(stderr, "Cannot find intersection of functions 2 and 3.\n");
       return 0;
